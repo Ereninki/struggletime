@@ -10,6 +10,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn main() {
+    configure_linux_webkitgtk_memory();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             commands::dashboard_config,
@@ -112,4 +113,43 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error running StruggleTime Dashboard");
+}
+
+/// Linux renders the dashboard with WebKitGTK, whose accelerated compositing
+/// and (WebKitGTK >= 2.42) DMA-BUF renderer can cost several hundred MB of
+/// RSS per webview under Wayland / software GL; the same page in WebView2 on
+/// Windows stays far leaner. These switches must be set before the first
+/// webview process spawns, hence the top of `main`. Values already present in
+/// the environment win, so a user can opt back in from the shell, e.g.
+/// `WEBKIT_DISABLE_COMPOSITING_MODE=0 ./struggletime-dashboard`.
+#[cfg(target_os = "linux")]
+fn configure_linux_webkitgtk_memory() {
+    for (key, value) in webkitgtk_memory_env() {
+        if std::env::var_os(key).is_none() {
+            std::env::set_var(key, value);
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn configure_linux_webkitgtk_memory() {}
+
+#[cfg(any(target_os = "linux", test))]
+fn webkitgtk_memory_env() -> [(&'static str, &'static str); 2] {
+    [
+        ("WEBKIT_DISABLE_COMPOSITING_MODE", "1"),
+        ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::webkitgtk_memory_env;
+
+    #[test]
+    fn linux_webkitgtk_env_disables_heavy_render_paths() {
+        let vars = webkitgtk_memory_env();
+        assert!(vars.contains(&("WEBKIT_DISABLE_COMPOSITING_MODE", "1")));
+        assert!(vars.contains(&("WEBKIT_DISABLE_DMABUF_RENDERER", "1")));
+    }
 }

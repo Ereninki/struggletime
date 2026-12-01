@@ -41,6 +41,20 @@ Useful overrides:
 
 The dashboard origin comes from the same shared settings as the tray/CLI. A configured API key is injected only into that exact dashboard origin, never into OAuth-provider pages. Remote dashboard content cannot invoke tracker commands.
 
+## Linux memory usage
+
+On Linux the dashboard renders with WebKitGTK, which by default enables accelerated compositing and (WebKitGTK ≥ 2.42) the DMA-BUF renderer. Under Wayland or software GL that can cost several hundred MB of RSS per webview, while the same page in WebView2 on Windows stays far leaner. The app therefore sets `WEBKIT_DISABLE_COMPOSITING_MODE=1` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` before the first webview spawns (Linux only). Values already present in the environment win, so you can opt back in from the shell:
+
+```bash
+WEBKIT_DISABLE_COMPOSITING_MODE=0 ./struggletime-dashboard
+```
+
+Measure per-process RSS to see the effect:
+
+```bash
+ps -o pid,rss,comm -C struggletime-dashboard -C WebKitWebProcess -C WebKitNetworkProcess -C WebKitGPUProcess
+```
+
 ## Tests and checks
 
 ```bash
